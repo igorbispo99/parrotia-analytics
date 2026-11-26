@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#133f34"><title>ParrotIA Analytics</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer">
+<link rel="icon" href="./parrotia.png"><link rel="stylesheet" href="./style.css">
+<script type="module" src="./client.js"></script>
+</head>
+<body>
+<header><div class="top"><div class="brand"><img src="./parrotia.png" width="38" height="38" alt=""><strong>ParrotIA</strong><span class="divider"></span><span>Analytics</span></div>
+<nav aria-label="Dashboard views"><a href="#overview">Overview</a><a href="#sources">Sources</a><a href="#guide">Metric guide</a></nav>
+<button id="live" class="live" aria-pressed="true"><i></i><span>Auto-refresh on</span></button></div></header>
+<main>
+<div class="pagehead"><div><h1 id="heading">Distribution overview</h1><p id="subtitle">Public downloads, known mirrors and automation across ParrotIA’s release channels.</p></div>
+<div class="refreshbox"><span id="checked" aria-live="polite"></span><button class="refresh" id="refresh"><span aria-hidden="true">↻</span> Refresh</button></div></div>
+<p id="alert" role="status" hidden></p>
+<section id="overview" aria-label="Overview">
+<div id="kpis" class="kpis"></div>
+<div class="charts">
+<article class="panel activity"><div class="panelhead"><div><div class="kicker">Python Package Index</div><h2>Download activity</h2></div><fieldset id="period"><legend class="sr">Chart period</legend><button data-days="7">7D</button><button data-days="30" aria-pressed="true">30D</button><button data-days="90">90D</button></fieldset></div>
+<div id="chart"></div><div class="chartfoot"><div class="legend"><span><i class="swatch green"></i> Unattributed</span><span><i class="swatch lavender"></i> Known mirrors</span></div><button class="textbtn" data-open="pypi">View data</button></div></article>
+<article class="panel release"><div class="panelhead"><div><div class="kicker">GitHub Releases</div><h2>Downloads by platform</h2></div></div><div id="platforms"></div><div class="chartfoot"><span>All published releases</span><button class="textbtn" data-open="releases">View assets</button></div></article>
+</div>
+<section class="directory panel"><div class="panelhead"><div><h2>Source coverage</h2><p>Where the numbers come from and what they measure.</p></div><a class="softbtn" href="#sources">All sources</a></div><div id="previewrows"></div></section>
+</section>
+<section id="sources" class="panel directory" hidden><div class="panelhead"><h2>Source directory</h2><label class="filter">Signal <select id="filter"><option value="all">All signals</option><option value="unattributed">Distribution</option><option value="automation">Automation</option><option value="context">Public context</option></select></label></div><div id="allrows"></div></section>
+<section id="guide" class="panel guide" hidden><h2>Reading the evidence</h2><dl>
+<dt>App activity</dt><dd>Microsoft Partner Center can report sessions and active devices for the Store build. A session records the app running. The provider cannot tell whether someone completed a transcription or launched the app from automation.</dd>
+<dt>Installed base</dt><dd>Snap counts reporting devices with ParrotIA installed. A device can check for an update without opening the app. The public map shows geographic shares. Device counts require publisher access.</dd>
+<dt>Known mirrors</dt><dd>For each reported PyPI day, subtract downloads excluding known mirrors from downloads including mirrors. A day missing either observation has no mirror measurement.</dd>
+<dt>Known automation</dt><dd>GitHub Actions records workflow runs. These independently demonstrate automation, but a workflow can make multiple downloads or none. Its run count cannot identify which file transfers came from CI.</dd>
+<dt>Unattributed distribution</dt><dd>PyPI, release assets and Linux package counters measure transfers. They can include people, CI, scanning, upgrades and reinstalls. Homebrew and WinGet can reuse GitHub assets, so their counts overlap.</dd>
+<dt>Coverage and freshness</dt><dd>GitHub Actions checks public sources hourly. An open dashboard checks for a new snapshot every minute. Daily providers retain their own reporting periods. “Saved reading” retains a dated observation when a source is unavailable. Missing days appear as gaps. The desktop app works offline and supplies no transcription telemetry.</dd>
+</dl></section>
+</main>
+<footer><span>ParrotIA Analytics</span><a href="https://github.com/igorbispo99/ParrotIA/blob/main/docs/privacy.md" target="_blank" rel="noreferrer">Project privacy policy</a></footer>
+<dialog id="detail" aria-labelledby="detailtitle"><div class="dialoghead"><h2 id="detailtitle"></h2><button id="close" aria-label="Close details">×</button></div><div id="detailbody"></div></dialog>
+</body></html>
