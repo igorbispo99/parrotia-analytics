@@ -1,5 +1,28 @@
+import {actions, community, homebrew, releases, winget} from './public.js';
+
 const $ = id => document.getElementById(id);
 const sources = new Map();
+// Providers that accept browser requests are checked from the page itself, so they
+// stay current even when GitHub delays the scheduled snapshot. Intervals keep all
+// GitHub calls (about 25 an hour) under its anonymous limit of 60 per hour per IP.
+const browserChecks = {releases:[releases,10],actions:[actions,10],community:[community,10],winget:[winget,30],brew:[homebrew,360]};
+const storeKey = 'parrotia-analytics-live-v1';
+let snapshot = {generatedAt:null,sources:[]}, liveFailures = [], lastLiveCheck = null;
+const saved = (() => { try { return JSON.parse(localStorage.getItem(storeKey)) || {}; } catch { return {}; } })();
+const liveReadings = new Map(Object.entries(saved.readings || {}));
+const attempts = new Map(Object.entries(saved.attempts || {}));
+function persist() {
+  try { localStorage.setItem(storeKey, JSON.stringify({readings:Object.fromEntries(liveReadings),attempts:Object.fromEntries(attempts)})); } catch {}
+}
+function ago(iso) {
+  const ms = Date.now()-Date.parse(iso);
+  if (!Number.isFinite(ms)) return 'pending';
+  const min = Math.round(ms/60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return min+' min ago';
+  if (min < 48*60) return Math.round(min/60)+' h ago';
+  return new Date(iso).toLocaleDateString();
+}
 const fmt = new Intl.NumberFormat();
 const dateFmt = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',timeZone:'UTC'});
 const longDate = value => value ? new Date(value).toLocaleString() : 'Pending';
@@ -67,8 +90,9 @@ function platforms() {
 function directory(id,list) {
   const head='<div class="tablehead"><span>Source</span><span>Signal</span><span>Latest reading</span><span>Status</span><span></span></div>';
   $(id).innerHTML=head+list.map(s=>{
-    const m=s.metrics[0], desc=m?.label??s.summary??statuses[s.status];
-    return '<button class="sourcebtn sourcerow" data-open="'+s.id+'"><span class="sourceidentity"><span class="sourceicon" aria-hidden="true">'+marks[s.id]+'</span><span><strong>'+esc(s.name)+'</strong><small>'+esc(s.group)+'</small></span></span><span class="badge '+s.kind+'">'+signals[s.kind]+'</span><span class="reading">'+(m?value(m.value)+'<small>'+esc(desc)+'</small>':esc(desc))+'</span><span class="status">'+esc(statuses[s.status])+'</span><span class="chev" aria-hidden="true">›</span></button>';
+    const m=s.metrics[0], desc=(m?.label??s.summary??statuses[s.status])+(s.fetchedAt?' · '+ago(s.fetchedAt):'');
+    const status=statuses[s.status]+(s.origin==='browser'?' · live':'');
+    return '<button class="sourcebtn sourcerow" data-open="'+s.id+'"><span class="sourceidentity"><span class="sourceicon" aria-hidden="true">'+marks[s.id]+'</span><span><strong>'+esc(s.name)+'</strong><small>'+esc(s.group)+'</small></span></span><span class="badge '+s.kind+'">'+signals[s.kind]+'</span><span class="reading">'+(m?value(m.value)+'<small>'+esc(desc)+'</small>':esc(desc))+'</span><span class="status">'+esc(status)+'</span><span class="chev" aria-hidden="true">›</span></button>';
   }).join('');
 }
 function render() {
@@ -91,7 +115,7 @@ function fillDetail(id) {
   $('detailbody').innerHTML='<span class="badge '+s.kind+'">'+signals[s.kind]+'</span><p>'+esc(s.note??'Checking this provider…')+'</p>'+
     (s.problem?'<p class="notice">'+esc(s.problem)+' Showing the last successful reading.</p>':'')+
     (s.summary?'<strong>'+esc(s.summary)+'</strong>':'')+'<ul class="dmetrics">'+metrics+'</ul>'+detail+daily+
-    '<p class="stamp">'+esc(statuses[s.status])+' · Minimum source check interval '+Math.max(60,s.minutes)+' min'+(s.fetchedAt?'<br>Retrieved '+esc(longDate(s.fetchedAt)):'')+'</p><a class="reference" href="'+esc(s.url)+'" target="_blank" rel="noreferrer">Open provider source</a>';
+    '<p class="stamp">'+esc(statuses[s.status])+' · '+(browserChecks[id]?'Checked from this browser every '+browserChecks[id][1]+' min':'From the scheduled snapshot (hourly when GitHub runs it on time)')+(s.fetchedAt?'<br>Retrieved '+esc(longDate(s.fetchedAt))+' ('+esc(ago(s.fetchedAt))+')':'')+'</p><a class="reference" href="'+esc(s.url)+'" target="_blank" rel="noreferrer">Open provider source</a>';
   $('detailbody').querySelectorAll('details').forEach(el=>{el.open=expanded.has(el.querySelector('summary').textContent);});
 }
 function show(id) {
@@ -103,26 +127,62 @@ async function read(path){
   if (!response.ok) throw new Error('Dashboard server returned '+response.status);
   return response.json();
 }
-async function refresh() {
+// A browser reading replaces the snapshot's only when it is newer.
+function merge() {
+  for (const s of snapshot.sources) {
+    const l=liveReadings.get(s.id);
+    sources.set(s.id, l && !(Date.parse(s.fetchedAt)>=Date.parse(l.fetchedAt)) ? {...s,...l,problem:undefined} : s);
+  }
+}
+async function checkBrowserSources(force) {
+  const now=Date.now();
+  const due=Object.entries(browserChecks).filter(([id,[,minutes]])=>{
+    const s=sources.get(id);
+    if (!s) return false;
+    const last=Math.max(Date.parse(s.fetchedAt)||0, attempts.get(id)||0);
+    return now-last >= (force ? 60000 : minutes*60000);
+  });
+  if (!due.length) return;
+  liveFailures=liveFailures.filter(name=>!due.some(([id])=>sources.get(id).name===name));
+  await Promise.all(due.map(async ([id,[load]])=>{
+    attempts.set(id,now);
+    try {
+      const {metrics=[],note,summary,breakdown,details,status='ok'}=await load();
+      const at=new Date().toISOString();
+      liveReadings.set(id,JSON.parse(JSON.stringify({metrics,note,summary,breakdown,details,status,fetchedAt:at,checkedAt:at,origin:'browser'})));
+    } catch {
+      liveFailures.push(sources.get(id).name);
+    }
+  }));
+  lastLiveCheck=new Date().toISOString();
+  persist();
+}
+function showStatus() {
+  const age=snapshot.generatedAt?ago(snapshot.generatedAt):'unavailable';
+  $('checked').textContent=(lastLiveCheck?'Live check '+new Date(lastLiveCheck).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' · ':'')+'Snapshot '+age;
+  const notices=[];
+  const snapshotOnly=snapshot.sources.filter(s=>!browserChecks[s.id]).map(s=>s.name);
+  if (snapshot.generatedAt && Date.now()-Date.parse(snapshot.generatedAt)>3*3600000) notices.push('The scheduled snapshot ('+snapshotOnly.join(', ')+') was published '+age+'; GitHub has delayed its hourly run.');
+  const problems=[...sources.values()].filter(s=>s.status==='stale'||s.status==='error').map(s=>s.name);
+  const failed=[...new Set([...problems,...liveFailures])];
+  if (failed.length) notices.push('Latest check unavailable for '+failed.join(', ')+'. Showing each source’s last dated reading.');
+  $('alert').textContent=notices.join(' ');
+  $('alert').hidden=!notices.length;
+}
+async function refresh(force=false) {
   if (running) return;
   running=true;$('refresh').disabled=true;$('checked').textContent='Checking sources…';
   try {
-    const snapshot=await read('./data.json');
-    for (const source of snapshot.sources) sources.set(source.id,source);
-    render();
-    const ageHours=(Date.now()-Date.parse(snapshot.generatedAt))/3600000;
-    $('checked').textContent='Snapshot '+longDate(snapshot.generatedAt);
-    const problems=snapshot.sources.filter(s=>s.status==='stale'||s.status==='error');
-    const notices=[];
-    if (ageHours>3) notices.push('The latest published snapshot is over three hours old.');
-    if (problems.length) notices.push('Latest provider check unavailable for '+problems.map(s=>s.name).join(', ')+'. See each source for its last reading.');
-    $('alert').textContent=notices.join(' ');
-    $('alert').hidden=!notices.length;
+    try { snapshot=await read('./data.json'); }
+    catch (error) { if (!snapshot.sources.length) throw error; }
+    merge();render();
+    await checkBrowserSources(force);
+    merge();render();showStatus();
   } catch {
     $('checked').textContent='Update failed';$('alert').hidden=false;$('alert').textContent='The dashboard could not be reached. Use Refresh to try again.';
   } finally {running=false;$('refresh').disabled=false;}
 }
-$('refresh').onclick=refresh;
+$('refresh').onclick=()=>refresh(true);
 $('period').onclick=e=>{const b=e.target.closest('[data-days]');if(!b)return;days=Number(b.dataset.days);$('period').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));chart();};
 $('live').onclick=()=>{live=!live;$('live').setAttribute('aria-pressed',String(live));$('live').querySelector('span').textContent=live?'Auto-refresh on':'Auto-refresh off';if(live)refresh();};
 $('filter').onchange=render;

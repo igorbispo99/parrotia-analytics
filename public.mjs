@@ -9,8 +9,10 @@ function quantity(value) {
 }
 
 async function get(url, options = {}) {
+  // Browsers send their own User-Agent; setting one there would force a CORS preflight.
+  const agent = typeof document === 'undefined' ? { 'User-Agent': 'ParrotIA-analytics/1.0' } : {};
   const response = await fetch(url, {
-    ...options, headers: { 'User-Agent': 'ParrotIA-analytics/1.0', ...options.headers },
+    ...options, headers: { ...agent, ...options.headers },
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error('Provider returned HTTP ' + response.status + '.');

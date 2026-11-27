@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#133f34"><title>ParrotIA Analytics</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://formulae.brew.sh; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="./parrotia.png"><link rel="stylesheet" href="./style.css">
 <script type="module" src="./client.js"></script>
 </head>
@@ -31,7 +31,7 @@
 <dt>Known mirrors</dt><dd>For each reported PyPI day, subtract downloads excluding known mirrors from downloads including mirrors. A day missing either observation has no mirror measurement.</dd>
 <dt>Known automation</dt><dd>GitHub Actions records workflow runs. These independently demonstrate automation, but a workflow can make multiple downloads or none. Its run count cannot identify which file transfers came from CI.</dd>
 <dt>Unattributed distribution</dt><dd>PyPI, release assets and Linux package counters measure transfers. They can include people, CI, scanning, upgrades and reinstalls. Homebrew and WinGet can reuse GitHub assets, so their counts overlap.</dd>
-<dt>Coverage and freshness</dt><dd>GitHub Actions checks public sources hourly. An open dashboard checks for a new snapshot every minute. Daily providers retain their own reporting periods. “Saved reading” retains a dated observation when a source is unavailable. Missing days appear as gaps. The desktop app works offline and supplies no transcription telemetry.</dd>
+<dt>Coverage and freshness</dt><dd>An open dashboard checks GitHub Releases, GitHub Actions, the repository and WinGet from your browser every 10 to 30 minutes, and Homebrew every 6 hours. PyPI, Fedora COPR, piwheels and the Snap map do not accept browser requests; GitHub Actions collects them into a snapshot scheduled hourly, which GitHub can delay. Each source shows when it was retrieved. Daily providers retain their own reporting periods. “Saved reading” retains a dated observation when a source is unavailable. Missing days appear as gaps. The desktop app works offline and supplies no transcription telemetry.</dd>
 </dl></section>
 </main>
 <footer><span>ParrotIA Analytics</span><a href="https://github.com/igorbispo99/ParrotIA/blob/main/docs/privacy.md" target="_blank" rel="noreferrer">Project privacy policy</a></footer>

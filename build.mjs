@@ -45,6 +45,8 @@ const data=JSON.stringify({generatedAt:stamp,sources:reports})+'\n';
 await mkdir('dist',{recursive:true});
 for(const asset of assets) await copyFile('ui/'+asset,'dist/'+asset);
 await writeFile('dist/data.json',data);
-assert.deepEqual((await readdir('dist')).sort(),[...assets,'data.json'].sort());
+// The page reuses the anonymous collectors for providers that accept browser requests.
+await copyFile('public.mjs','dist/public.js');
+assert.deepEqual((await readdir('dist')).sort(),[...assets,'data.json','public.js'].sort());
 await mkdir('.cache',{recursive:true});
 await writeFile('.cache/data.json',data);
